@@ -270,6 +270,9 @@ function renderHome(){
   const mastered = Q.filter(q => S.st[q.id] && S.st[q.id].s > 0).length;
   const att = Q.reduce((a, q) => a + (S.st[q.id] ? S.st[q.id].n : 0), 0);
   const cor = Q.reduce((a, q) => a + (S.st[q.id] ? S.st[q.id].c : 0), 0);
+  const isDone = q => S.st[q.id] && S.st[q.id].s > 0;
+  const doneN = pool.filter(isDone).length, openN = pool.length - doneN;
+  const hotOpen = hotPool().filter(q => !isDone(q)).length;
 
   const mixSel = el('select', {class: 'inline', 'aria-label': 'Anzahl Fragen'},
     ...[10, 20, 30, 40].map(n => el('option', {value: n, text: n + ' Fragen / ' + n + ' Min.'})));
@@ -277,10 +280,12 @@ function renderHome(){
   mixSel.addEventListener('change', () => { S.mix = +mixSel.value; persist(); });
 
   const modes = el('div', {class: 'modes'},
-    el('button', {class: 'btn primary mode', onclick: () => startSession('practice'), disabled: pool.length === 0 ? true : false},
-      el('b', {text: 'Üben'}), el('span', {text: pool.length + ' Fragen aus deiner Auswahl, neue zuerst'})),
+    el('button', {class: 'btn primary mode', onclick: () => startSession('practice'), disabled: openN === 0 ? true : false},
+      el('b', {text: 'Üben (' + openN + ' offen)'}), el('span', {text: openN ? 'Nur Fragen, die du noch nicht richtig beantwortet hast – neue zuerst' : (pool.length ? 'Alles aus deiner Auswahl richtig beantwortet' : 'Keine Themen ausgewählt')})),
+    ...(doneN ? [el('button', {class: 'btn mode', onclick: () => startSession('repeat')},
+      el('b', {text: '🔁 Richtige wiederholen (' + doneN + ')'}), el('span', {text: 'Bereits richtig beantwortete Fragen aus deiner Auswahl'}))] : []),
     el('button', {class: 'btn mode', onclick: () => startSession('hot'), disabled: hotPool().length === 0 ? true : false},
-      el('b', {text: '🔥 Top-Themen (' + hotPool().length + ')'}), el('span', {text: 'Nur Themen aus mind. 5 von 7 WBQ-Prüfungen'})),
+      el('b', {text: '🔥 Top-Themen (' + hotOpen + ' offen von ' + hotPool().length + ')'}), el('span', {text: hotOpen ? 'Nur Themen aus mind. 5 von 7 WBQ-Prüfungen, nur offene Fragen' : 'Alle richtig – Start wiederholt alle Top-Fragen'})),
     el('button', {class: 'btn mode', onclick: () => startSession('gloss'), disabled: glossPool().length < 4 ? true : false},
       el('b', {text: 'Begriffe-Training (' + glossPool().length + ')'}), el('span', {text: 'Definition und Fachbegriff sicher zuordnen'})),
     el('button', {class: 'btn mode', onclick: renderCaseHome},
@@ -529,16 +534,16 @@ function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
 function startSession(mode){
   let list;
   if (mode === 'gloss') list = glossQuestions(20);
-  else if (mode === 'hot'){ const hp = hotPool(); const un = shuffle(hp.filter(q => !S.st[q.id] || !S.st[q.id].s)); list = un.concat(shuffle(hp.filter(q => S.st[q.id] && S.st[q.id].s))); }
+  else if (mode === 'hot'){ const hp = hotPool(); const un = shuffle(hp.filter(q => !S.st[q.id] || !S.st[q.id].s)); list = un.length ? un : shuffle(hp); }
   else if (mode === 'box') list = shuffle(Q.filter(q => inBox(q.id)));
   else if (mode === 'marked') list = shuffle(Q.filter(q => S.mk[q.id]));
   else {
     const pool = selectedPool();
-    if (mode === 'practice'){
+    if (mode === 'practice' || mode === 'repeat'){
       const unseen = shuffle(pool.filter(q => !S.st[q.id] || !S.st[q.id].n));
       const weak = shuffle(pool.filter(q => S.st[q.id] && S.st[q.id].n && S.st[q.id].s === 0));
       const rest = shuffle(pool.filter(q => S.st[q.id] && S.st[q.id].n && S.st[q.id].s > 0));
-      list = unseen.concat(weak, rest);
+      list = mode === 'repeat' ? rest : unseen.concat(weak);
     } else list = shuffle(pool).slice(0, S.mix || 20);
   }
   if (!list.length) return;
