@@ -90,7 +90,7 @@ h1{font-size:1.45rem;margin:0;letter-spacing:-.01em}
 .num-in .unit{font-weight:600;color:var(--muted)}
 .fb{border-radius:12px;padding:14px;margin-top:14px}
 .fb.ok{background:var(--ok-soft);border:1px solid var(--ok)}
-.fb.no{background:var(--bad-soft);border:1px solid var(--bad)}
+.fb.no{background:transparent;border:1px solid var(--line)}
 .fb h3{margin:0 0 6px;font-size:1rem}
 .fb .sol{font-weight:600;margin-bottom:6px}
 .fb p{margin:6px 0 0}
@@ -117,6 +117,9 @@ select.inline{padding:10px;border-radius:10px;border:1px solid var(--line);backg
 .abk[hidden]{display:none}
 .why{margin-top:4px;font-size:.92rem;color:var(--ink);opacity:.9}
 .why b{color:var(--accent)}
+.why.inl{margin:-2px 4px 10px;padding:6px 10px;border-left:3px solid var(--accent);font-size:.9rem}
+.card.qwrong{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.card.qwrong .qtext{color:var(--bad)}
 .ctext{margin:4px 0 10px;line-height:1.5}
 .ctab-wrap{overflow-x:auto;margin:8px 0 12px;-webkit-overflow-scrolling:touch}
 table.ctab{border-collapse:collapse;font-size:.9rem;min-width:100%}
@@ -176,7 +179,7 @@ function hotLabel(h){ return h >= 5 ? '🔥 in ' + h + ' von 7 WBQ-Prüfungen' :
 function findTerms(q){
   const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const has = (txt, k) => new RegExp('(^|[^a-zäöüß])' + esc(k.toLowerCase()) + '([^a-zäöüß]|$)').test(txt);
-  const primary = (q.q + ' ' + q.t).toLowerCase();
+  const primary = q.q.toLowerCase();
   const secondary = ((q.o || []).join(' ') + ' ' + (q.pairs || []).map(p => p.join(' ')).join(' ') + ' ' + (q.items || []).join(' ')).toLowerCase();
   const out = [];
   for (const txt of [primary, secondary]){
@@ -571,7 +574,7 @@ function renderQuestion(){
   view = 'quiz';
   const q = sess.list[sess.i];
   const st = {answered: false};
-  let answer, isReady, check, showSolution, details = () => null;
+  let answer, isReady, check, showSolution, details = () => null, noteInline = () => {};
   const body = el('div');
 
   if (q.type === 'single' || q.type === 'multi'){
@@ -599,9 +602,18 @@ function renderQuestion(){
         else if (a.has(b._i)) b.classList.add('missed');
         if (a.has(b._i)) b.querySelector('.box').textContent = '✓';
       });
-      return q.a.length > 1 ? 'Richtig sind ' + q.a.length + ' Antworten (grün markiert).' : 'Die richtige Antwort ist grün markiert.';
+      return null;
+    };
+    noteInline = () => {
+      const a = new Set(q.a);
+      btns.forEach(b => { const i = b._i, bad = (sel.has(i) && !a.has(i)) || (!sel.has(i) && a.has(i));
+        if (bad && q.on && q.on[i]) b.after(el('div', {class: 'why inl'}, el('b', {text: sel.has(i) ? 'Warum falsch? ' : 'Warum richtig? '}), q.on[i])); });
     };
     details = () => {
+      if (q.type === 'multi'){ const a = new Set(q.a); if ([...sel].every(i => a.has(i)) && q.a.some(i => !sel.has(i))) return el('p', {class: 'sub', text: 'Tipp: Bei „eine oder mehrere“ zählt nur die vollständige Lösung – prüfe jede Option einzeln.'}); }
+      return null;
+    };
+    const _oldDetails = () => {
       const a = new Set(q.a);
       const note = i => (q.on && q.on[i]) ? el('div', {class: 'why'}, el('b', {text: 'Warum? '}), q.on[i]) : null;
       const wrongSel = [...sel].filter(i => !a.has(i));
@@ -662,11 +674,7 @@ function renderQuestion(){
         r.classList.add(ok ? 'right' : 'wrong');
         if (!ok){ r.append(el('div', {class: 'sol', style: 'margin-top:6px;font-weight:600', text: '→ richtig: ' + q.pairs[r._i][1]}));
           if (q.pn && q.pn[r._i]) r.append(el('div', {class: 'why'}, el('b', {text: 'Warum? '}), q.pn[r._i])); } });
-      return 'Falsche Zuordnungen sind rot markiert, die richtige Kategorie steht darunter.';
-    };
-    details = () => {
-      const bad = q.pairs.map((p, i) => [p, selects[i].value]).filter(([p, v]) => v !== p[1]);
-      return bad.length ? el('ul', {class: 'detail'}, ...bad.map(([p, v]) => el('li', null, el('b', {text: p[0] + ': '}), 'du hast „' + v + '“ gewählt, richtig ist „' + p[1] + '“.'))) : null;
+      return null;
     };
   }
   else if (q.type === 'num'){
@@ -701,8 +709,10 @@ function renderQuestion(){
     sess.end ? el('span', {class: 'timer', id: 'timer', text: ''}) : null,
     star);
 
+  const qcard = el('div', {class: 'card'});
   app.replaceChildren(head,
-    el('div', {class: 'card'},
+    qcard);
+  qcard.append(
       el('div', {class: 'qmeta'}, el('span', {class: 'pill', text: q.s}), ' ', q.t, q.h ? el('span', {class: 'hot', text: hotLabel(q.h)}) : null),
       (() => { const hits = q.gloss ? [] : abbrHits(q); const qt = el('div', {class: 'qtext'}, q.q);
         if (!hits.length) return qt;
@@ -712,7 +722,7 @@ function renderQuestion(){
         btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); btn.classList.toggle('on', !box.hidden); });
         qt.append(' ', btn); return el('div', {}, qt, box); })(),
       el('div', {class: 'hint', text: HINTS[q.type]}),
-      body, fbBox));
+      body, fbBox);
   window.scrollTo(0, 0);
   if (sess.end) tick();
 
@@ -725,12 +735,13 @@ function renderQuestion(){
       record(q.id, ok);
       sess.results.push({q, ok});
       const solText = showSolution();
+      if (!ok){ noteInline(); qcard.classList.add('qwrong'); }
       const terms = ok || q.gloss ? [] : findTerms(q);
       fbBox.replaceChildren(el('div', {class: 'fb ' + (ok ? 'ok' : 'no')},
-        el('h3', {text: ok ? '✓ Richtig!' : '✗ Leider falsch'}),
-        typeof solText === 'string' ? el('div', {class: 'sol', text: solText}) : el('div', {class: 'sol'}, solText),
+        ok ? el('h3', {text: '✓ Richtig!'}) : null,
+        solText == null ? null : typeof solText === 'string' ? el('div', {class: 'sol', text: solText}) : el('div', {class: 'sol'}, solText),
         ok ? null : details(),
-        el('p', null, el('b', {text: ok ? 'Erklärung: ' : 'Hintergrund: '}), q.e),
+        el('p', null, el('b', {text: 'Erklärung: '}), q.e),
         ...terms.map(g => el('div', {class: 'merke'}, el('b', {text: 'Merke – ' + g.k}), g.d))));
       mainBtn.textContent = sess.i + 1 < total ? 'Weiter' : 'Auswertung';
       setTimeout(() => fbBox.scrollIntoView({behavior: 'smooth', block: 'nearest'}), 30);
